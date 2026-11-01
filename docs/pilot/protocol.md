@@ -1,6 +1,6 @@
 # Pilot protocol: time per work unit in the frozen zones 3 and 4
 
-Status: PROPOSED (version 3). It defines how the two pilot raters clean their own zone in JOSM, what "full", "basic" and "scan" validation mean (decision D4), and how the time per work unit is measured. The pilot work is **kept**: the edits are real cleaning of the rater's zone. The result is a table of minutes per unit and stratum, used as work weights when the other nine zones are re-partitioned.
+Status: PROPOSED (version 4). It defines how the two pilot raters clean their own zone in JOSM, what "full", "basic" and "scan" validation mean (decision D4), and how the time per work unit is measured. The pilot work is **kept**: the edits are real cleaning of the rater's zone. The result is a table of minutes per unit and stratum, used as work weights when the other nine zones are re-partitioned.
 
 ## 1. Design
 
@@ -11,6 +11,8 @@ Status: PROPOSED (version 3). It defines how the two pilot raters clean their ow
 
 Not measured: navigation between units, breaks, the SUMO network build, the quality of the final data.
 
+A unit is **done** when its checklist is complete and every defect found is either fixed or logged in the `Fixes` sheet as deferred, with the ids of the objects. Scan time (`active_minutes` in `Record`) and fix time (sheet `Fixes`) are recorded separately, because a defect such as a two-way road that should be two carriageways takes far longer to fix than to find.
+
 ## 2. Materials (per rater)
 
 - Package of the zone: `data/derived/zones_v02/zone_<N>/zone_<N>.osm` with its sidecar `zone_<N>.json`. **Never edit or overwrite it.**
@@ -19,6 +21,7 @@ Not measured: navigation between units, breaks, the SUMO network build, the qual
 - Your kit `data/derived/pilot_kit/<rater>/units_<rater>.xlsx` (units in order with links, and a pre-filled record sheet).
 - `scripts/josm_pilot.sh` (starts JOSM offline) and `scripts/submit_edits.sh` (checks and submits your edits). The JOSM jar comes with the handoff, not from the internet.
 - A stopwatch that can be paused.
+- `docs/pilot/osm_tags_cheatsheet.md`: the meaning of the tags you will change. Read it before the warm-up.
 
 ## 3. Session routine
 
@@ -50,7 +53,7 @@ Every object has exactly one owner zone. You edit only what your zone owns.
 
 1. Open the unit: click `josm_zoom_url` (JOSM zooms to it) and `streetview_url`.
 2. Start the timer.
-3. Apply the checklist for the unit type and tier (section 8) in the listed order. Make the edits in JOSM.
+3. Apply the checklist for the unit type and tier (section 8) in the listed order. Fix small defects (a tag, a node, a connection) right away, inside the timed unit. A defect that needs a larger rebuild (for example splitting a two-way road into two carriageways, or redrawing a junction) is not fixed now: log it in the `Fixes` sheet with status `deferred` (unit, category, object ids, short description) and continue.
 4. Stop the timer when the checklist is complete and the edits are done.
 5. Fill one row of the record sheet immediately.
 
@@ -60,12 +63,13 @@ Rules:
 - Process the sample units in the given order. Do not skip or reorder them.
 - Do not compare your results with the other rater during the pilot.
 - If a unit cannot be assessed (no imagery, construction), set `checklist_complete = n`, write the reason in `notes`, and keep the time.
-- The edits are real: do not make a change you are unsure about. Put uncertain items in `notes`.
+- The edits are real: do not make a change you are unsure about. Put uncertain items in `notes`. Before you change a tag, read its entry in `docs/pilot/osm_tags_cheatsheet.md` and check on the imagery that the new value is true. If you are not sure what a tag means, do not change it; write it in `notes`. (Example: `bicycle=no` forbids cycling on the road; it does not mean that a cycle path exists, and bicycles are in the model.)
+- Time every deferred fix separately when you do it (sheet `Fixes`); never add its time to the unit in which the defect was found.
 - Time **every bridge group** you clean and every large site, also when it is not in the sample (add a row with `pilot_id` = `X-<group or site id>`). After the sample, time further units as you go if you can; this is the cheapest source of extra data.
 
 ## 6. Warm-up and time budget
 
-- **Warm-up (about 1 hour, excluded from the analysis):** work through the official JOSM beginner guide, then process the warm-up units listed first in your kit (`warmup = true`). Record them like any other unit. Do the warm-up together with the other rater and compare how you read the checklists. After that, work independently.
+- **Warm-up (about 1 hour, excluded from the analysis):** work through the official JOSM beginner guide, then process the warm-up units listed first in your kit (`warmup = true`). Record them like any other unit. Do the warm-up together with the other rater and compare how you read the checklists. After that, work independently. A rater who already did the warm-up units in a dry run has none; that rater follows the other's warm-up on a private copy of the other zone's package (`cp zone_<M>.osm zone_<M>_follow.osm`), without timing and without submitting, and deletes the copy afterwards.
 - **Measured part (about 4 hours):** the order is interleaved across strata, so the units you finish are always a roughly balanced sample, wherever you stop.
 - **Calibration check:** after the first 10 measured units compute the mean active minutes per unit and project the total. If the list does not fit in your hours, do not speed up. Stop at the end of your budget.
 - When the budget is used up, finish the current unit, fill its row and stop the measured part. Continue with the rest of your zone outside the measurement.
@@ -89,6 +93,8 @@ Common checks:
 - **C3** The `highway` class matches the function of the road.
 - **C4** `oneway` is correct.
 - **C5** Access: `access`, `motor_vehicle`, `bus`, `bicycle` where the use is restricted.
+
+What each kind of imagery can verify: aerial imagery shows geometry, the number of lanes, markings, tram tracks and the layout of junctions; street-level imagery or a visit is needed for speed limits, one-way and access signs, turn restrictions and signals at the stop line. An item you cannot verify with the imagery you have is left unchanged and listed in `notes`, and `checklist_complete` is `n`.
 
 After Split Way review the tags that JOSM copied to both parts (for example `lanes`, `turn:lanes`, `maxspeed`, `length`): a tag that applies to one part only must be changed.
 
@@ -124,7 +130,7 @@ Every way of the group: geometry of deck and ramps, `bridge=yes` on the deck way
 
 ## 9. Overlap units (visitor mode)
 
-Six units (three in zone 3, three in zone 4) are processed by both raters. The owner processes the unit in the real work file as any other unit. The other rater (the visitor) processes the same unit on a **private copy** of the owner's package (`zone_<M>_visitor.osm`), records the time, and then discards the copy. Visitor results are never submitted. The design is balanced, so the effect of working in a foreign zone cancels out in the analysis.
+Six units (three in zone 3, three in zone 4) are processed by both raters. The owner processes the unit in the real work file as any other unit. The other rater (the visitor) processes the same unit on a **private copy** of the owner's package (`zone_<M>_visitor.osm`), records the time, and then discards the copy. Visitor results are never submitted. In your kit the three visitor units form one block in the list: do them in one go, with the package of the other zone open. The design is balanced, so the effect of working in a foreign zone cancels out in the analysis.
 
 ## 10. Recording and submission
 
@@ -135,32 +141,37 @@ Record one row per unit in the `Record` sheet of your kit:
 | pilot_id, rater, order_index | from the kit |
 | start_time, end_time, pause_minutes, active_minutes | wall clock; active = end minus start minus pauses |
 | defects_total, defects_G / L / R / S / V / B / T | defects found, by category: Geometry or topology, Lanes, Restrictions, Signals, speed or access (V), Bicycle, Tram |
+| defects_deferred | defects found but not fixed in the unit (each has a row in `Fixes`) |
 | edits_made | number of objects changed |
 | outside_defects | defects outside the work area (not fixed) |
 | foreign_defects | defects on objects owned by another zone (not fixed; ids in notes) |
-| imagery_source, imagery_year | source and year of the imagery used |
-| checklist_complete | y or n |
+| imagery_source, imagery_year | source from the list (Street View, Geoportal2, other street-level imagery, other aerial imagery, none) and year of the imagery used |
+| checklist_complete | y only if every item of the checklist could be verified with the imagery you had; otherwise n, with the unverified items in `notes` |
 | difficulty | 1 easy, 2 normal, 3 hard |
 | notes | anything unusual |
 
-Submission at the end of each session: `scripts/submit_edits.sh zone_<N> zone_<N>_edit.osm` (first with `--dry-run`, see section 3). It verifies the package checksum, derives a change file (`submissions/zone_<N>/<date>/zone_<N>.osc` and `.osc.meta.json`), and runs the ownership check. The change file is cumulative (all edits since the package), so the newest file replaces the older ones. Send the two small files and the record-sheet xlsx to the channel given in `ONBOARDING.md`, not the `.osm`. The editor index equals the zone number.
+Sheet `Fixes`: one row per deferred or done fix: `fix_id`, `pilot_id` (unit where the defect was found), `category` (G, L, R, S, V, B, T), `object_ids`, `description`, `status` (deferred or done), `start_time`, `end_time`, `pause_minutes`, `active_minutes`, `objects_changed`, `notes`. Time the fix when you do it, with the same rules as for a unit.
+
+Submission at the end of each session: `scripts/submit_edits.sh zone_<N> zone_<N>_edit.osm` (first with `--dry-run`, see section 3). It verifies the package checksum, derives a change file (`submissions/zone_<N>/<date>/zone_<N>.osc` and `.osc.meta.json`), and runs the ownership check. The change file is cumulative (all edits since the package), so the newest file replaces the older ones. Send the zip that the script prints at the end (it holds the two small files) and the record-sheet xlsx to the channel given in `ONBOARDING.md`, never the `.osm`. If a message has to be typed, attach the files; do not paste their content. The editor index equals the zone number.
 
 Exit codes of the checks: 0 ok; 1 violation or conflict (fix it); 2 warnings only (expected for spanning ways; add a short note); 3 contaminated input (the file contains server data: redo the work from a copy made before); 4 package or base mismatch; 64 and 70 usage errors and failing steps.
 
 ## 11. Sources and legal note
 
-Sources in order of use: imagery (Street View, other street-level imagery), the ZDiUM list, knowledge of the place. Record the source and the imagery year in every row. The OpenStreetMap community does not accept data copied from Google Maps or Street View. Edits stay local, but if the cleaned data is ever contributed to OSM or published, the source of the edits must be compatible with OSM rules. The task definition names Street View, so this must be decided with the supervisor and recorded in `docs/decisions.md` (D11) before the pilot edits are used outside the project. Until then, no data derived from the edits is published.
+Sources in order of use: imagery (Street View, other street-level imagery), the ZDiUM list, knowledge of the place. Record the source and the imagery year in every row. Imagery from polska.geoportal2.pl is recorded as `Geoportal2`. The terms of that service describe its content as informational and compiled from several providers, and say nothing about reuse; the provider of each layer must be known before any published data relies on it (part of D11). The OpenStreetMap community does not accept data copied from Google Maps or Street View. Edits stay local, but if the cleaned data is ever contributed to OSM or published, the source of the edits must be compatible with OSM rules. The task definition names Street View, so this must be decided with the supervisor and recorded in `docs/decisions.md` (D11) before the pilot edits are used outside the project. Until then, no data derived from the edits is published.
 
 ## 12. Quality control and analysis plan
 
 1. Clean: `active_minutes` = end minus start minus pauses. Flag values above 3 times the stratum median, but do not drop them.
 2. Rater factor: on the overlap units take the log ratio of the two raters' times. Zone 3 units are visited by R2 and zone 4 units by R1, so the average over all six pairs cancels the visitor effect. Expect an uncertainty of about 15–20%. Cross-check with the rater effect in `log t = stratum + rater + order_index` on all measured units.
 3. Learning effect: regress log time on `order_index`. If the time falls by more than 30% from the first to the last third, add a learning factor.
+   Recall: the units that R1 saw in the dry run of 1 November are flagged `seen_before`. Compare R1's first-pass (dry run) and second-pass times on them to estimate the recall effect, and keep them out of the rater-factor estimate, which uses only the overlap units (new to both raters).
 4. Edge strata: fit `t = a + b * length_m` per stratum (robust). Keep `b` only if its 80% bootstrap interval excludes zero; otherwise use the median.
 5. Sites: fit `log t = a + b * log(n_units) + c * has_tram`; predictors fixed in advance.
 6. Bridges: time of every bridge group cleaned by R1 (seven groups) gives minutes per group and per way; report them with their sizes.
 7. Uncertainty: bootstrap by unit (1000 resamples), 80% interval per weight.
-8. Output `data/derived/work_weights.yaml` and `reports/06_pilot_analysis.md`. Use: zone workload = sum of predicted minutes; re-partition the nine unfrozen zones with these weights; the measured workload of zones 3 and 4 is compared with the plan, and any difference is compensated in the RING 2 assignment.
+8. Fix time: from the `Fixes` sheet, minutes per fix by category (and per object changed). The weight of a unit is its scan time plus the expected number of fixes per unit times the fix time per category; the defect rates come from the `Record` sheets. Scan time alone underestimates the workload.
+9. Output `data/derived/work_weights.yaml` and `reports/06_pilot_analysis.md`. Use: zone workload = sum of predicted minutes; re-partition the nine unfrozen zones with these weights; the measured workload of zones 3 and 4 is compared with the plan, and any difference is compensated in the RING 2 assignment.
 
 ## 13. Limitations
 
@@ -169,3 +180,4 @@ Sources in order of use: imagery (Street View, other street-level imagery), the 
 - Rework, review and merge conflicts are not measured.
 - Per-stratum samples are small (3 to 5 per zone), so edge weights will have intervals of 25–40%. The continued work in the zones is the cheapest source of additional timed units.
 - Upstream OSM changes after the snapshot (23 Oct 2026) are not applied (offline rule); our data diverges from live OSM.
+- A scan without fixes is fast (a dry run of a whole kit took about 65 measured minutes for 29 units); the weights are therefore built from scan time plus fix time, and the fix times rest on few observations until the work in the zones goes on.

@@ -22,6 +22,60 @@ seed: 20261029                    # [PROPOSED]; stream = default_rng([seed, zone
 raters: {R1: 3, R2: 4}            # rater -> own zone (decided by the project owner)
 expected_units: {3: 671, 4: 705}  # hard: rows of zone_<N>_units.csv
 
+exclude_units:                    # 02f: the 35 units of R1's dry run (underlying units: kind = site / edge / bridge group, ref = site id / edge id / group id); never calibration (K) units; their pilot_ids P301-P326, W31-W36, P405, P407, P417
+  - {kind: edge, ref: 24332}   # W31 edge: C
+  - {kind: edge, ref: 18137}   # W32 edge: B-core
+  - {kind: edge, ref: -260}   # W33 tram segment
+  - {kind: edge, ref: 19112}   # W34 edge: A
+  - {kind: site, ref: 96}   # W35 site: small
+  - {kind: site, ref: 97}   # W36 site: medium
+  - {kind: site, ref: 23}   # P301 site: large
+  - {kind: site, ref: 24}   # P302 site: large
+  - {kind: site, ref: 41}   # P303 site: small
+  - {kind: site, ref: 42}   # P304 site: small
+  - {kind: site, ref: 335}   # P305 site: small
+  - {kind: site, ref: 339}   # P306 site: small
+  - {kind: site, ref: 44}   # P307 site: medium
+  - {kind: site, ref: 46}   # P308 site: medium
+  - {kind: site, ref: 185}   # P309 site: medium
+  - {kind: bridge, ref: 10}   # P310 bridge group
+  - {kind: edge, ref: -275}   # P311 tram segment
+  - {kind: edge, ref: -251}   # P312 tram segment
+  - {kind: edge, ref: 462}   # P313 edge: A
+  - {kind: edge, ref: 13900}   # P314 edge: A
+  - {kind: edge, ref: 19482}   # P315 edge: A
+  - {kind: edge, ref: 28088}   # P316 edge: A
+  - {kind: edge, ref: 46318}   # P317 edge: A
+  - {kind: edge, ref: 965}   # P318 edge: B-core
+  - {kind: edge, ref: 2963}   # P319 edge: B-core
+  - {kind: edge, ref: 29118}   # P320 edge: B-core
+  - {kind: edge, ref: 14165}   # P321 edge: B-service
+  - {kind: edge, ref: 30806}   # P322 edge: B-service
+  - {kind: edge, ref: 32956}   # P323 edge: B-service
+  - {kind: edge, ref: 25200}   # P324 edge: C
+  - {kind: edge, ref: 42918}   # P325 edge: C
+  - {kind: edge, ref: 60637}   # P326 edge: C
+  - {kind: site, ref: 280}   # P405 site: small
+  - {kind: site, ref: 223}   # P407 site: medium
+  - {kind: edge, ref: 49429}   # P417 edge: B-core
+
+previous:                         # 02g: the 02e sample (ids, units, strata) is kept as it was; frozen files of that run, never overwritten by this script
+  mode: keep_all
+  units_csv: data/derived/pilot_zone_units_02c.csv
+  assignments_csv: data/derived/pilot_assignments_02c.csv
+  retire: [W31, W32, W33, W34, W35, W36]   # R1's warm-up units: R1 has no warm-up (the dry run was the warm-up)
+  former_overlap: [P303, P307, P320, P405, P407, P417]   # become ordinary sample units (overlap = false)
+
+calibration:                      # 02g: new overlap units K<zone>01-03, outside the samples, from units that no rater has seen
+  id_prefix: K
+  stream_id: 260                  # stream = default_rng([seed, zone, stream_id, slot])
+  fallback_gap_m: 5               # [PROPOSED] standing fallback (b): gap for one slot that cannot be filled at gap_m (after (a) warm-up redraw)
+  gap_m: 10                       # [PROPOSED] minimal distance between the work area of a K unit and any other pilot unit of the zone (the sample gap is areas.gap_m)
+  slots:
+    - {stratum: "site: small", prefer: signal}
+    - {stratum: "site: medium", fallback: most_units}      # no free medium site: the free non-small site with the most units
+    - {stratum: "edge: B-core", min_length_m: 20}
+
 areas:                            # [PROPOSED] work areas (protocol: work areas)
   site_buffer_m: 30               # convex hull of the member nodes, buffered
   edge_buffer_m: 15               # edge line, plus discs of the same radius at the end nodes
@@ -55,6 +109,7 @@ site_constraints:                 # among the drawn sites of a zone; sites are r
 warmup:                           # drawn after the sample, same disjointness rule; ids W<zone><k>
   stream_base: 100
   units: ["site: small", "site: medium", "edge: A", "edge: B-core", "edge: C", "tram segment"]
+  zones: {3: []}                  # R1 has no warm-up units
   id_prefix: W
 
 warmup_redraw:                    # decision on 02c'': warm-ups are not analysed, so they may be redrawn; sample and overlap units never
@@ -70,7 +125,8 @@ overlap:                          # 3 units per zone, taken from the sample stra
 
 assignment:
   stream_base: 300                # per-rater stream = default_rng([seed, zone, stream_base + rater_index, 0])
-  overlap_key_range: [0.20, 0.70] # overlap and visitor units fall between 20% and 70% of the measured list
+  overlap_key_range: [0.20, 0.70] # own overlap units and the block of visitor units fall between 20% and 70% of the measured list
+  visitor_block: true             # the visitor units of a rater form one contiguous block (inserted at a drawn position inside the window)
   large_key_range: [0.15, 0.55]   # keys of the `site: large` units (instead of the balanced-prefix key), so they come before the cut
   max_key_redraws: 200            # redraws of the overlap / visitor keys until all sit within the first 70% of the list
   prefix_fractions: [0.25, 0.50, 0.75]
@@ -79,6 +135,7 @@ assignment:
 time:                             # planning only
   hours_per_rater: 5
   warmup_hours: 1
+  dry_run_observed: {units: 29, measured_minutes: 65}   # 02f: R1's dry run (observation only; assumed_minutes below are NOT changed)
   # UNMEASURED planning guesses (minutes per unit); to be replaced by times measured in the pilot
   assumed_minutes:
     "site: small": 8
@@ -105,7 +162,15 @@ kit:
     "tram segment": "Tram segment"
     "bridge group": "Bridge group"
   note_foreign_owner: "Whitelisted {word} {nodes} {verb} in this work area. Its owner is zone {owner}: do not move, delete or retag it; write the needed change in foreign_defects and notes."
+  seen_before: {R1: [P301, P302, P303, P304, P305, P306, P307, P308, P309, P310, P311, P312, P313, P314, P315, P316, P317, P318, P319, P320, P321, P322, P323, P324, P325, P326]}   # flag `seen_before` in the Units sheet
+  note_seen_before: "seen in the dry run"
   note_inactive_owner: "Whitelisted {word} {nodes} (owner zone {owner}, not active in the pilot) may be edited when the checklist requires it; the ownership check will print a warning, which is expected; mention it in notes."
-  record_columns: [pilot_id, rater, order_index, start_time, end_time, pause_minutes, active_minutes, defects_total,
+  record_columns: [pilot_id, rater, order_index, start_time, end_time, pause_minutes, active_minutes, defects_total, defects_deferred,
     defects_G, defects_L, defects_R, defects_S, defects_V, defects_B, defects_T, edits_made, outside_defects,
     foreign_defects, imagery_source, imagery_year, checklist_complete, difficulty, notes]
+  imagery_sources: [Street View, Geoportal2, other street-level imagery, other aerial imagery, none]
+  fixes_columns: [fix_id, pilot_id, category, object_ids, description, status, start_time, end_time, pause_minutes, active_minutes, objects_changed, notes]
+  fixes_categories: [G, L, R, S, V, B, T]
+  fixes_status: [deferred, done]
+  fixes_rows: 40
+  time_format: "h:mm"

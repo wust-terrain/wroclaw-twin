@@ -6,6 +6,7 @@ plus tampered meta files (exit 4) and a repeat run (identical hashes). Writes re
 Usage: uv run python src/29_merge_tests.py [--config config/29_merge_tests.yaml]
 """
 import argparse
+import collections
 import copy
 import datetime
 import hashlib
@@ -18,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 
 import yaml
 
@@ -191,9 +193,29 @@ def main():
     row("(c) same inputs without --netconvert: merged.osc identical", "same sha256", sha(W / "out_c/merged.osc")[:16], sha(W / "out_c/merged.osc") == sha(W / "out_c3/merged.osc"))
 
     prev = cfg["previous_04m"]
-    row("(c) hashes equal the first 04m run (before created_utc existed)", "MERGE_REPORT.md and merged.osc identical to the 04m results",
-        f"report {sha(W / 'out_c/MERGE_REPORT.md')[:12]}, osc {sha(W / 'out_c/merged.osc')[:12]}",
-        sha(W / "out_c/MERGE_REPORT.md") == prev["merge_report_sha256_c"] and sha(W / "out_c/merged.osc") == prev["merged_osc_sha256_c"])
+    rep_c = (W / "out_c/MERGE_REPORT.md").read_text(encoding="utf-8")
+    cut = rep_c.index("\n\n## 8. Changes in detail")
+    old_report_sha = hashlib.sha256((rep_c[:cut] + "\n").encode("utf-8")).hexdigest()       # section 8 is the last one: without it the report is the 04m report
+    row("(c) merged.osc equals the first 04m run; report without section 8 equals the 04m report (before created_utc existed)",
+        "merged.osc and MERGE_REPORT.md (sections 1-7) identical to the 04m results",
+        f"report sections 1-7 {old_report_sha[:12]}, osc {sha(W / 'out_c/merged.osc')[:12]}",
+        old_report_sha == prev["merge_report_sha256_c"] and sha(W / "out_c/merged.osc") == prev["merged_osc_sha256_c"])
+    det = section(rep_c, 8)
+    drows = re.findall(r"^\| ((?:node|way|relation) -?\d+) \| (modify|create|delete) \| (.*) \|$", det, re.M)
+    kinds = {"tag change (key: old -> new)": sum(" -> " in d and ": " in d for _, _, d in drows), "(added)": sum("(added)" in d for _, _, d in drows),
+             "(removed)": sum("(removed)" in d for _, _, d in drows), "moved": sum("moved " in d for _, _, d in drows),
+             "node list changed": sum("node list changed" in d for _, _, d in drows), "members": sum("members:" in d for _, _, d in drows)}
+    row("(c) section 8 'Changes in detail': one row per changed object of both zones", "24 rows (= objects of the merged.osc), none truncated",
+        f"{len(drows)} rows ({collections.Counter(o for _, o, _ in drows)}); kinds {kinds}; truncated: {'Truncated' in det}", len(drows) == n_exp == 24 and "Truncated" not in det)
+    notes.append("Section 8 of `out_c/MERGE_REPORT.md` (first rows):\n\n```\n" + "\n".join(det.strip().splitlines()[:40]) + "\n```")
+    real = ROOT / "submissions"
+    if list((real / "zone_3").glob("*/zone_3.osc")):
+        rc5, rep5, _ = merge(real, W / "out_real")
+        m = re.search(r"^\| way 207220708 \| modify \| (.*) \|$", rep5, re.M)
+        row("real submission submissions/zone_3: way 207220708 listed in section 8 with its tag changes", "a modify row with `key: old -> new`",
+            m.group(1) if m else "missing", rc5 == 0 and bool(m) and " -> " in m.group(1))
+    else:
+        notes.append("- Real submission test skipped: `submissions/zone_3/` holds no `zone_3.osc` in this checkout (the real file of 2026-11-01 was moved away; its test row appears when the file is back).")
     metas = [json.loads(p.read_text()) for p in S.glob("zone_*/*/*.meta.json")]
     row("submit_edits.sh writes created_utc", "2 meta files with created_utc", f"{sum('created_utc' in m for m in metas)} of {len(metas)}", len(metas) == 2 and all("created_utc" in m for m in metas))
     S_ts = W / "sub_ts"
@@ -324,6 +346,83 @@ def main():
     row("(h3) merge of the intaken directory", "same merged.osc and merged.osm as (c); records/ ignored",
         f"exit {rc}; osc same {sha(W / 'out_h/merged.osc') == sha(W / 'out_c/merged.osc')}; osm same {sha(W / 'out_h/ring1_roads_merged.osm') == sha(W / 'out_c/ring1_roads_merged.osm')}",
         rc == 0 and sha(W / "out_h/merged.osc") == sha(W / "out_c/merged.osc") and sha(W / "out_h/ring1_roads_merged.osm") == sha(W / "out_c/ring1_roads_merged.osm"))
+    # (i) zip submissions: submit_edits.sh writes the zip, intake takes a zip or a directory
+    Zs = W / "sub_zip"
+    shutil.rmtree(Zs, ignore_errors=True)
+    r = sh(["scripts/submit_edits.sh", 3, clean[3]], env={"SUBMISSIONS_DIR": str(Zs)})
+    last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+    zips = sorted(Zs.glob("zone_3/*/zone_3_*.zip"))
+    zp = zips[0] if zips else None
+    inside = [(i.filename, i.date_time) for i in zipfile.ZipFile(zp).infolist()] if zp else []
+    zday = zp.parent if zp else None
+    byte_ok = bool(zp) and zipfile.ZipFile(zp).read("zone_3.osc") == (zday / "zone_3.osc").read_bytes() and zipfile.ZipFile(zp).read("zone_3.osc.meta.json") == (zday / "zone_3.osc.meta.json").read_bytes()
+    stamp = json.loads((zday / "zone_3.osc.meta.json").read_text())["created_utc"].replace("-", "").replace(":", "") if zp else ""
+    row("(i1) submit_edits.sh writes the zip and prints 'Send this file:' last", "zone_3_<created_utc compact>.zip with the exact bytes of .osc and .meta.json (fixed order, 2000-01-01 timestamps)",
+        f"exit {r.returncode}; last line '{last[:30]}...{last[-34:]}'; members {inside}; bytes equal {byte_ok}",
+        r.returncode == 0 and bool(zp) and zp.name == f"zone_3_{stamp}.zip" and last == f"Send this file: {zp}" and byte_ok
+        and inside == [("zone_3.osc", (2000, 1, 1, 0, 0, 0)), ("zone_3.osc.meta.json", (2000, 1, 1, 0, 0, 0))])
+    rd = sh(["scripts/submit_edits.sh", 3, clean[3], "--dry-run"], env={"SUBMISSIONS_DIR": str(Zs / "dry")})
+    row("(i1b) --dry-run writes no zip and no 'Send this file'", "none", f"exit {rd.returncode}; 'Send this file' in output: {'Send this file' in rd.stdout}; zips {list((Zs / 'dry').rglob('*.zip'))}",
+        "Send this file" not in rd.stdout and not (Zs / "dry").exists())
+    # directory with the same bytes as the zip
+    dz = W / "intake_src/from_zip"
+    shutil.rmtree(dz, ignore_errors=True)
+    dz.mkdir(parents=True)
+    with zipfile.ZipFile(zp) as zf:
+        for n in zf.namelist():
+            (dz / n).write_bytes(zf.read(n))
+    A, B = W / "sub_in_dir", W / "sub_in_zip"
+    for x in (A, B):
+        shutil.rmtree(x, ignore_errors=True)
+    rc1, m1 = intake(3, dz, A)
+    rc2, m2 = intake(3, zp, B)
+    day_z = json.loads((dz / "zone_3.osc.meta.json").read_text())["created_utc"][:10].replace("-", "")
+    same_files = all((A / f"zone_3/{day_z}/{f}").read_bytes() == (B / f"zone_3/{day_z}/{f}").read_bytes() for f in ("zone_3.osc", "zone_3.osc.meta.json"))
+    sa = m1[0].replace(str(A), "X"); sb = m2[0].replace(str(B), "X")
+    row("(i2) intake of the zip = intake of the directory", "same exit, same placement, same summary line", f"exit {rc1}/{rc2}; files equal {same_files}; summary equal {sa == sb}", rc1 == rc2 == 0 and same_files and sa == sb)
+    rcA, _, _ = merge(A, W / "out_ia")
+    rcB, _, _ = merge(B, W / "out_ib")
+    eq = [sha(W / f"out_ia/{f}") == sha(W / f"out_ib/{f}") for f in ("merged.osc", "ring1_roads_merged.osm", "MERGE_REPORT.md")]
+    row("(i3) merge outputs after zip intake and directory intake", "merged.osc, merged.osm, MERGE_REPORT.md byte-identical", f"exit {rcA}/{rcB}; {eq}", rcA == rcB == 0 and all(eq))
+    xz = W / "zips"
+    shutil.rmtree(xz, ignore_errors=True)
+    xz.mkdir()
+    osc_b, meta_b = (dz / "zone_3.osc").read_bytes(), (dz / "zone_3.osc.meta.json").read_bytes()
+
+    def mkzip(name, members):
+        with zipfile.ZipFile(xz / name, "w") as zf:
+            for n, b in members:
+                zf.writestr(n, b)
+        return xz / name
+    good = [("zone_3.osc", osc_b), ("zone_3.osc.meta.json", meta_b)]
+    C = W / "sub_in_bad_zip"
+    shutil.rmtree(C, ignore_errors=True)
+    cases = [("(i4) zip of zone 3 given as zone 4", 4, mkzip("wrongzone.zip", good), 64, "zone_4.osc"),
+             ("(i5) zip with an extra file", 3, mkzip("extra.zip", good + [("notes.txt", b"hi")]), 64, "unexpected"),
+             ("(i6) zip with a ../ path", 3, mkzip("trav.zip", good + [("../evil.xlsx", b"x")]), 64, "unsafe"),
+             ("(i6b) zip with an absolute path", 3, mkzip("abs.zip", good + [("/tmp/evil.xlsx", b"x")]), 64, "unsafe"),
+             ("(i6c) zip with the files in a subfolder", 3, mkzip("sub.zip", [("dir/zone_3.osc", osc_b), ("dir/zone_3.osc.meta.json", meta_b)]), 64, "flat"),
+             ("(i7) zip with an empty .osc", 3, mkzip("empty.zip", [("zone_3.osc", b"<?xml version='1.0'?><osmChange version='0.6'/>"), ("zone_3.osc.meta.json", meta_b)]), 64, "no objects"),
+             ("(i8) zip with two record sheets", 3, mkzip("2x.zip", good + [("a.xlsx", b"PK"), ("b.xlsx", b"PK")]), 64, "more than one"),
+             ("(i9) zip whose meta says another zone", 3, mkzip("metazone.zip", [("zone_3.osc", osc_b), ("zone_3.osc.meta.json", json.dumps({**json.loads(meta_b), "editor_index": 4}).encode())]), 4, "another zone"),
+             ("(i10) a file that is not a zip", 3, (lambda p: (p.write_bytes(b"not a zip"), p)[1])(xz / "bad.zip"), 64, "not a valid zip")]
+    for name, zone, zf_, want, text in cases:
+        r = sh(["scripts/intake_submission.sh", zone, zf_], env={"SUBMISSIONS_DIR": str(C)})
+        out = (r.stdout + r.stderr).strip().splitlines()[-1:] or [""]
+        row(name, f"exit {want}, '{text}' in the message, nothing placed", f"exit {r.returncode}; {out[0][:100]}", r.returncode == want and text in out[0] and not list(C.rglob("*.osc")))
+    sheet = xz / "units_R1.xlsx"
+    sheet.write_bytes(b"PK dummy record sheet")
+    D = W / "sub_in_zip_records"
+    shutil.rmtree(D, ignore_errors=True)
+    rcr, mr = intake(3, zp, D, "--records", str(sheet))
+    row("(i10b) zip + --records: record sheet placed in records/", "exit 0, records/units_R1.xlsx", f"exit {rcr}; {mr[0][-30:]}", rcr == 0 and (D / f"zone_3/{day_z}/records/units_R1.xlsx").is_file())
+    rcx, mx = intake(3, W / "intake_src/from_zip", B)
+    row("(i11) a directory still works (same files again)", "exit 0, identical files already there", f"exit {rcx}; {mx[0][:80]}", rcx == 0 and "identical" in mx[0])
+    rcz, repz, _ = merge(Zs, W / "out_iz")
+    row("(i12) a submission directory that also holds the zip: the merge ignores the zip", "exit 0, merged.osc equals the zip-intake merge, no .zip in MERGE_REPORT.md",
+        f"exit {rcz}; osc same {sha(W / 'out_iz/merged.osc') == sha(W / 'out_ia/merged.osc')}; zip in day dir {bool(list(Zs.rglob('*.zip')))}; mentioned {'.zip' in repz}",
+        rcz == 0 and sha(W / "out_iz/merged.osc") == sha(W / "out_ia/merged.osc") and bool(list(Zs.rglob("*.zip"))) and ".zip" not in repz)
+
     rc, msg = intake(3, W / "intake_src/z3", I)
     row("(h4) same files again", "exit 0, 'identical files already there'", f"exit {rc}; {'identical' in msg[0]}", rc == 0 and "identical files already there" in msg[0])
     J = W / "sub_intake_bad"

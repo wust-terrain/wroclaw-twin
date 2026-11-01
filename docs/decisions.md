@@ -97,8 +97,7 @@
 
 ## D11: Sources for OSM edits
 
-- **Date:** 2026-10-30
+- **Date:** 2026-11-01
 - **Status:** PROVISIONAL (to be confirmed with the supervisor)
-- **Decision:** street-level imagery (including Street View) is used only to check the state on the ground. No data is copied from Google products. All edits stay local. Nothing derived from the pilot edits is published or contributed to OpenStreetMap until this policy is confirmed.
-- **Rationale:** the OpenStreetMap community does not accept data copied from Google Maps or Street View; the task definition names Street View for validation.
-- **Open:** confirm with the supervisor; alternatives for any later contribution or publication: own survey, other open street-level imagery, open official data with a compatible licence (including the ZDiUM list, if usable).
+- **Decision:** imagery is used only to check the state on the ground; no data is copied from Google products. Imagery from polska.geoportal2.pl (GEOBID) may be used for viewing. Its terms present the content as informational, compiled from several providers, and say nothing about reuse. All edits stay local; nothing derived from them is published or contributed to OpenStreetMap until the provider and licence of every layer used are known.
+- **Next:** check which layers of Geoportal2 are used by the raters (aerial or street-level) and who provides them; check the licence of the providers (for example the national geodetic authority and the city); decide with the supervisor.

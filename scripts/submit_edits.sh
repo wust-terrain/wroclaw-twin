@@ -3,6 +3,8 @@
 # Usage: scripts/submit_edits.sh <zone> <edited.osm> [--dry-run]
 # Writes submissions/<zone dir>/<YYYYMMDD>/zone_<N>.osc and zone_<N>.osc.meta.json (SUBMISSIONS_DIR overrides `submissions`);
 # The meta file gets `created_utc` (UTC time of the submission; informational).
+# After a successful non-dry run (exit 0 or 2) it also writes zone_<N>_<created_utc compact>.zip next to them (exactly the bytes of the .osc and the
+# .meta.json, fixed order and timestamps; not part of any merge hash) and prints "Send this file: <path>" as the last line.
 # --dry-run runs everything in a temporary directory and writes no .osc. ZONES_DIR overrides data/derived/zones_v02.
 # The editor index is the zone number. Nothing is downloaded.
 # Exit codes (docs/workflow/osm_editing.md): 0 ok, 1 violation, 2 warnings only, 3 contaminated input (nothing written),
@@ -72,5 +74,25 @@ if [ "$DRY" -eq 1 ]; then
   echo "dry run: no .osc written."
 else
   echo "written: $OSC and $OSC.meta.json (log: $LOG)"
+  if [ $RC -ne 1 ]; then
+    ZIP="$(python3 - "$OSC" "$ZONE" <<'PY'
+import json, sys, zipfile, pathlib
+osc = pathlib.Path(sys.argv[1]); z = sys.argv[2]
+meta = osc.with_name(osc.name + ".meta.json")
+stamp = json.load(open(meta, encoding="utf-8"))["created_utc"].replace("-", "").replace(":", "")
+out = osc.with_name(f"zone_{z}_{stamp}.zip")
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+    for f in (osc, meta):
+        zi = zipfile.ZipInfo(f.name, date_time=(2000, 1, 1, 0, 0, 0))
+        zi.compress_type = zipfile.ZIP_DEFLATED
+        zi.external_attr = 0o644 << 16
+        zf.writestr(zi, f.read_bytes())
+print(out)
+PY
+)" || { echo "could not write the zip" >&2; exit 70; }
+    echo "Send this file: $ZIP"
+  else
+    echo "violations: fix them and submit again; no zip written."
+  fi
 fi
 exit $RC

@@ -17,6 +17,7 @@ import hashlib
 import importlib.util
 import json
 import logging
+import math
 import pathlib
 import re
 import subprocess
@@ -105,6 +106,93 @@ def osc_objects(osc):
             if el.tag in osm_io.TYPES:
                 out[(el.tag, int(el.get("id")))] = (block.tag, None if block.tag == "delete" else osm_io.canon(el))
     return out
+
+
+MAIN_TAGS = ("highway", "railway", "name")
+DETAIL_MAX_ROWS = 200
+
+
+def _cell(v):
+    return str(v).replace("|", "/").replace("\n", " ")
+
+
+def _tags(el):
+    return {t.get("k"): t.get("v") for t in el.findall("tag")}
+
+
+def _main_tags(tags):
+    keys = [k for k in MAIN_TAGS if k in tags] or [k for k in ("type",) if k in tags]
+    return ", ".join(f"{k}={_cell(tags[k])}" for k in keys) or "no main tags"
+
+
+def _tag_changes(old, new):
+    out = []
+    for k in sorted(set(old) | set(new)):
+        if old.get(k) == new.get(k):
+            continue
+        if k not in old:
+            out.append(f"{k}: (added) -> {new[k]}")
+        elif k not in new:
+            out.append(f"{k}: {old[k]} -> (removed)")
+        else:
+            out.append(f"{k}: {old[k]} -> {new[k]}")
+    return out
+
+
+def _ids(xs, n=6):
+    xs = list(xs)
+    return ", ".join(str(x) for x in xs[:n]) + (f", ... ({len(xs)} in all)" if len(xs) > n else "")
+
+
+def _member_text(m):
+    return f"{m[0]} {m[1]}" + (f" as {m[2]}" if m[2] else "")
+
+
+def detail_rows(osc, pkg_objs):
+    """[(sort key, object, op, detail)] for every object of the .osc: modified (against the package), created, deleted."""
+    rows = []
+    for block in ET.parse(osc).getroot():
+        for el in block:
+            if el.tag not in osm_io.TYPES:
+                continue
+            key = (el.tag, int(el.get("id")))
+            old = pkg_objs.get(key)
+            if block.tag == "delete":
+                op, det = "delete", _main_tags(_tags(old if old is not None else el))
+            elif old is None:
+                op, det = "create", _main_tags(_tags(el))
+                if el.tag == "way":
+                    det += f"; {len(osm_io.way_refs(el))} nodes"
+            else:
+                op, parts = "modify", []
+                if el.tag == "node":
+                    (la0, lo0), (la1, lo1) = osm_io.coords(old), osm_io.coords(el)
+                    if osm_io.canon(old)[1:3] != osm_io.canon(el)[1:3]:
+                        d = math.hypot((lo1 - lo0) * 111320.0 * math.cos(math.radians(la0)), (la1 - la0) * 110574.0)
+                        parts.append(f"moved {d:.1f} m")
+                elif el.tag == "way":
+                    a, b = osm_io.way_refs(old), osm_io.way_refs(el)
+                    if a != b:
+                        add, rem = [n for n in b if n not in set(a)], [n for n in a if n not in set(b)]
+                        ch = [f"{len(x)} {w} ({_ids(x)})" for x, w in ((add, "added"), (rem, "removed")) if x]
+                        parts.append("node list changed: " + ("; ".join(ch) if ch else "same nodes, order or repetition changed") + f"; {len(a)} -> {len(b)} nodes")
+                    else:
+                        parts.append("node list unchanged")
+                else:
+                    a, b = osm_io.members(old), osm_io.members(el)
+                    if collections.Counter(a) != collections.Counter(b):
+                        add, rem = list((collections.Counter(b) - collections.Counter(a)).elements()), list((collections.Counter(a) - collections.Counter(b)).elements())
+                        parts.append("members: " + "; ".join([f"+ {_member_text(m)}" for m in add] + [f"- {_member_text(m)}" for m in rem]))
+                    elif a != b:
+                        parts.append("member order changed")
+                    else:
+                        parts.append("members unchanged")
+                parts += _tag_changes(_tags(old), _tags(el))
+                if osm_io.canon(old) == osm_io.canon(el):
+                    parts = ["no change in tags or geometry (other attributes only)"]
+                det = "; ".join(parts)
+            rows.append((TYPE_ORDER[el.tag], key[1], f"{el.tag} {key[1]}", op, _cell(det)))
+    return sorted(rows)
 
 
 def row_key(r):
@@ -427,6 +515,19 @@ def main():
             L.append(f"| package `zone_{z}.osm` | `{s['sidecar'].get('sha256_extract')}` |")
     if merge_zones:
         L += [f"| `merged.osc` | `{sha256_file(merged_osc)}` |", f"| `ring1_roads_merged.osm` | `{sha256_file(merged_osm)}` |"]
+    if merge_zones:
+        L += ["", "## 8. Changes in detail", "",
+              "Every object of the merged submissions, old value (package) -> new value (.osc). Tags: `key: old -> new`, `(added)` / `(removed)` for a key that did not exist / was removed. "
+              "Nodes: displacement in metres. Ways: whether the node list changed. Relations: member changes. "
+              f"At most {DETAIL_MAX_ROWS} rows per zone.", ""]
+        for z in merge_zones:
+            dr = detail_rows(subs[z]["file"]["osc"], subs[z]["pkg_objs"])
+            L += [f"### Zone {z} (`{subs[z]['file']['rel']}`)", "", "| object | op | detail |", "|---|---|---|"]
+            L += [f"| {o} | {op} | {det} |" for _, _, o, op, det in dr[:DETAIL_MAX_ROWS]]
+            if len(dr) > DETAIL_MAX_ROWS:
+                L += ["", f"Truncated: {len(dr) - DETAIL_MAX_ROWS} more row(s) of {len(dr)} not shown (limit {DETAIL_MAX_ROWS} per zone); see the .osc."]
+            L.append("")
+        L.pop()
     (out / "MERGE_REPORT.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
     # control table (stdout)

@@ -5,6 +5,8 @@ R1 edits zone 3 (visitor in zone 4), R2 edits zone 4 (visitor in zone 3). Nothin
 **Supported systems:** Ubuntu 24.04, natively or in WSL2 or a VM (JOSM needs a desktop session; WSLg works). Other systems are untested.
 `osmium` must be exactly **1.16.0** and Java **21**. If `apt` offers another version, stop and ask the project owner.
 
+**Windows users:** use WSL2 with Ubuntu 24.04 and keep the repository and **all** work files (`zone_<N>_edit*.osm`, `submissions/`, the kit `.xlsx` copies you edit) on the Linux file system, for example `~/wroclaw-twin`. Do **not** put them under `/mnt/c/...` and do **not** use a OneDrive folder (or any other synced folder): OneDrive locks and syncs files while JOSM and the scripts write them, which can corrupt a save or create conflicting copies (`file-DESKTOP-1.osm`). To get a file to Windows (for example the record sheet to send), copy it out of WSL: `cp units_R1.xlsx /mnt/c/Users/<you>/Desktop/` or open `\\wsl$\Ubuntu-24.04\home\<you>\wroclaw-twin` in Windows Explorer and copy from there. To get a file in (the handoff zip), copy it to `~/` first (`cp /mnt/c/Users/<you>/Downloads/handoff_R1.zip ~/`) and unzip it in the repository root. Edit the record sheet either in Windows Excel on a **copy** that you copy back to WSL when you are done, or with LibreOffice inside WSLg; never let two programs write the same file.
+
 **Time:** setup takes 30-40 minutes (mostly downloads). It is outside the 5 h pilot budget; do not count it in any record.
 
 ## 1. Prerequisites (one-off)
@@ -61,5 +63,5 @@ Everything you create (`zone_<N>_edit*.osm`, `submissions/`) stays untracked; do
 
 ## 7. What to send after each session
 
-To: `DISCORD <TODO>: stwórzcie kanał pls`. Files: `submissions/zone_<N>/<date>/zone_<N>.osc`, `zone_<N>.osc.meta.json`, and your record-sheet `units_<R>.xlsx`.
-Do not send the `.osm` files.
+To: `DISCORD: #josm-files`. Send **two files**: the zip that `scripts/submit_edits.sh` prints on its last line (`Send this file: submissions/zone_<N>/<date>/zone_<N>_<time>.zip`; it holds the `.osc` and its `.meta.json`) and your record-sheet `units_<R>.xlsx`.
+Do not send the `.osm` files and do not paste file contents into a message. No zip is written for a `--dry-run` or when the check reports violations (exit 1): fix them and submit again.

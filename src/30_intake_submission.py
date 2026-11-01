@@ -1,13 +1,13 @@
 """Task 04m follow-up: place the files a rater sent into submissions/zone_<N>/<YYYYMMDD>/ after validating them.
 
-Expects in DIR: zone_<N>.osc and zone_<N>.osc.meta.json (optionally one record sheet *.xlsx, copied to <date>/records/).
+Expects in DIR (a directory, or a .zip written by submit_edits.sh): zone_<N>.osc and zone_<N>.osc.meta.json (optionally one record sheet *.xlsx, copied to <date>/records/).
 Checks: file names, meta editor_index = N, meta base_sha256 = sha256_extract of the package sidecar, .osc not empty.
 Date directory: date of meta `created_utc` if present, else --date, else today. A second submission of the same day normally
 REPLACES the first: it is refused without --replace when the content differs; the replaced files (.osc, meta, records) are
 archived in <date>/replaced/<created_utc of the old file>/ and never deleted (the merge uses them for the revert list only). A submission whose created_utc (or date) is older than
 the newest one already present for the zone (an old file sent again) is refused unless --force.
 
-Usage: uv run python src/30_intake_submission.py ZONE DIR [--date YYYYMMDD] [--replace] [--force] [--submissions DIR] [--zones-dir DIR]
+Usage: uv run python src/30_intake_submission.py ZONE DIR [--date YYYYMMDD] [--replace] [--force] [--records SHEET.xlsx] [--submissions DIR] [--zones-dir DIR]
 Exit codes: 0 placed (or identical files already there), 1 refused (would overwrite different content / older than present),
 4 meta does not match the zone or the package, 64 usage error, missing or wrongly named file, empty .osc.
 """
@@ -19,7 +19,9 @@ import pathlib
 import re
 import shutil
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
+import zipfile
 
 import yaml
 
@@ -35,6 +37,44 @@ def sha(path):
     return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
 
 
+MAX_ZIP_BYTES = 500 * 1024 * 1024
+
+
+def unzip_checked(zpath, z, tmp):
+    """Extract a submission zip into tmp after checking every member: no absolute path, no `..`, no directories or subfolders,
+    only zone_<N>.osc, zone_<N>.osc.meta.json and at most one *.xlsx. Returns tmp as a Path."""
+    try:
+        zf = zipfile.ZipFile(zpath)
+    except zipfile.BadZipFile as e:
+        die(64, f"{zpath.name} is not a valid zip file: {e}")
+    infos = zf.infolist()
+    for i in infos:
+        n = i.filename
+        parts = re.split(r"[\\/]", n)
+        if n.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", n) or ".." in parts:
+            die(64, f"unsafe path in the zip: '{n}' (absolute path or '..')")
+        if i.is_dir() or len(parts) != 1 or not n:
+            die(64, f"the zip must hold flat files only; found '{n}'")
+    if sum(i.file_size for i in infos) > MAX_ZIP_BYTES:
+        die(64, "the zip is too large when unpacked")
+    names = [i.filename for i in infos]
+    if len(set(names)) != len(names):
+        die(64, "the zip contains the same file name twice")
+    allowed = {f"zone_{z}.osc", f"zone_{z}.osc.meta.json"}
+    missing = sorted(allowed - set(names))
+    if missing:
+        die(64, f"{', '.join(missing)} not found in {zpath.name} (found: {', '.join(sorted(names)) or 'nothing'}; is this the right zone?)")
+    xl = [n for n in names if n.lower().endswith(".xlsx")]
+    extra = sorted(n for n in names if n not in allowed and n not in xl)
+    if extra:
+        die(64, f"unexpected file(s) in {zpath.name}: {', '.join(extra)} (allowed: the .osc, its .meta.json and one .xlsx)")
+    if len(xl) > 1:
+        die(64, f"more than one .xlsx in {zpath.name}: {', '.join(xl)}")
+    for i in infos:
+        (tmp / i.filename).write_bytes(zf.read(i))
+    return tmp
+
+
 def parse_utc(text):
     return datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ")
 
@@ -46,6 +86,7 @@ def main():
     ap.add_argument("--date")
     ap.add_argument("--replace", action="store_true", help="replace different files of the same day (the normal case for a second submission)")
     ap.add_argument("--force", action="store_true", help="accept a submission older than the newest one present")
+    ap.add_argument("--records", default=None, help="the record-sheet .xlsx sent next to a zip (copied to <date>/records/)")
     ap.add_argument("--submissions", default=None)
     ap.add_argument("--zones-dir", default=None)
     a = ap.parse_args()
@@ -54,6 +95,10 @@ def main():
     zones_dir = ROOT / cfg["zones_dir"] if not a.zones_dir else pathlib.Path(a.zones_dir)
     src = pathlib.Path(a.dir)
     z = a.zone
+    _tmp = None
+    if src.is_file() and src.suffix.lower() == ".zip":
+        _tmp = tempfile.TemporaryDirectory(prefix="intake_")
+        src = unzip_checked(src, z, pathlib.Path(_tmp.name))
     if a.date and not re.fullmatch(r"\d{8}", a.date):
         die(64, f"--date must be YYYYMMDD, got {a.date}")
     osc, meta_p = src / f"zone_{z}.osc", src / f"zone_{z}.osc.meta.json"
@@ -62,6 +107,13 @@ def main():
             others = sorted(p.name for p in src.glob("zone_*.osc*")) if src.is_dir() else []
             die(64, f"{f.name} not found in {src}" + (f" (found: {', '.join(others)}; is this the right zone?)" if others else ""))
     xlsx = sorted(src.glob("*.xlsx"))
+    if a.records:
+        rp = pathlib.Path(a.records)
+        if not rp.is_file() or rp.suffix.lower() != ".xlsx":
+            die(64, f"--records {a.records}: not an .xlsx file")
+        if xlsx:
+            die(64, "--records given but the submission already holds an .xlsx")
+        xlsx = [rp]
     if len(xlsx) > 1:
         die(64, f"more than one .xlsx in {src}: {', '.join(p.name for p in xlsx)}")
     try:

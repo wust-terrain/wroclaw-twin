@@ -35,6 +35,9 @@ qgis/*.qgz~
 qgis/*.qgd
 .~lock.*
 
+#JOSM
+merged/
+
 # OS junk
 .DS_Store
 Thumbs.db
