@@ -1,0 +1,5 @@
+pair,old_in_area,new_in_area,unlocated_old,unlocated_new
+T_R1->N,398,393,1,2
+T_R2->T_R1,393,398,1,1
+T_R1->Y25,398,398,1,1
+Y25->N,398,393,1,2

@@ -1,0 +1,12 @@
+metric,T_R1,N
+TLS junctions,797,797
+connections,108143,115526
+edges (non-internal),39853,43289
+lane-km,695.59,702.60
+edges with 1 lane(s),37855,41233
+edges with 2 lane(s),1497,1508
+edges with 3 lane(s),435,469
+edges with 4 lane(s),65,79
+edges with 5 lane(s),1,0
+OSM way ids (edge id base) only in this network,383,1801
+edges with no counterpart within 5 m and 30 deg,1846,4775

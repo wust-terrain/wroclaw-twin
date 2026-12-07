@@ -1,0 +1,9 @@
+pair,kind,persisting_segments
+T_R1->N,drivable,8167
+T_R1->N,service,8477
+T_R2->T_R1,drivable,8853
+T_R2->T_R1,service,9370
+T_R1->Y25,drivable,8706
+T_R1->Y25,service,9243
+Y25->N,drivable,8355
+Y25->N,service,8672

@@ -1,0 +1,80 @@
+# Task 31: parameters of src/31_osm_drift.py (OSM change between the 2024 reference date and now)
+paths:
+  history_pbf: ~/data/osm/dolnoslaskie-internal.osh.pbf   # full history, contains user metadata: never copied into the repo
+  derived_dir: ~/data/osm/derived                         # ALL snapshots / extracts / big CSVs (outside the repo)
+  zones_gpkg: data/interim/ring1_zones_v02.gpkg           # written by src/22_partition_blocks.py
+  zones_layer: zones_v02
+  zone_field: zone
+  tables_dir: data/derived/osm_drift                      # small aggregate tables + ID-only sample sheet (in git)
+  report: reports/31_osm_drift.md
+  log: logs/31_osm_drift.log
+
+crs_metric: 2177
+
+# Analysis area. RING 2 / SUMO-scope polygon does not exist yet: stopgap = union of the 11 RING 1 zones.
+# To switch to RING 2 set area_geojson (EPSG:4326 GeoJSON); the zone breakdown is then limited to the zones.
+area_geojson: null
+
+snapshots:                        # UTC; N is read from `osmium fileinfo` (last timestamp of the history file)
+  T_R2: "2024-03-25T00:00:00Z"    # before KBR RING 2 counts (26-27.03.2024)
+  T_R1: "2024-05-06T00:00:00Z"    # before KBR RING 1 counts (07-14.05.2024); primary reference
+  Y25: "2025-01-01T00:00:00Z"
+pairs:                            # [old, new]
+  - [T_R1, N]                     # primary
+  - [T_R2, T_R1]                  # baseline: edit noise over ~6 weeks
+  - [T_R1, Y25]
+  - [Y25, N]
+primary_pair: [T_R1, N]
+
+# osmium extract on the history file: complete_ways keeps ways whole (segments are cut by their midpoint later)
+extract_strategy: complete_ways
+
+drivable: [motorway, trunk, primary, secondary, tertiary, unclassified, residential, living_street]
+drivable_links: true              # + <class>_link
+service: [service]                # reported separately
+displacement_threshold_m: 5
+rematch_buffer_m: 5               # an added / removed segment within this distance of the other snapshot's network of the same kind = geometry re-digitised, not new road
+signal_replace_radius_m: 20       # a removed and an added signal node of the same class this close = one replaced/re-mapped signal (diagnostic only)
+# Attribute families compared on persisting segments. A trailing * means "every key starting with this prefix".
+attribute_keys:
+  - highway
+  - lanes
+  - lanes:forward
+  - lanes:backward
+  - turn:lanes*
+  - change:lanes*
+  - oneway
+  - junction
+  - maxspeed
+  - access
+  - motor_vehicle
+  - vehicle
+  - psv
+  - bus
+  - bus:lanes*
+  - psv:lanes*
+  - busway*
+  - cycleway*
+pt_lane_keys: ["bus:lanes*", "psv:lanes*", "lanes:bus", "lanes:psv", "busway*"]   # also highway=busway
+coverage_turn_keys: ["turn:lanes*"]
+tram_stop_values: [tram_stop]
+tram_crossing_values: [tram_crossing, tram_level_crossing]
+construction_values: [construction, proposed]
+
+sample:
+  seed: 20261102
+  per_category: 10
+  pair: [T_R1, N]
+
+ohsome:
+  url: https://api.ohsome.org/v1
+  start: "2023-01-01"
+  period: P3M
+  timeout_s: 600
+
+netconvert:                        # identical options for both networks (docs/SETUP.md 6b: defaults + geo boundary)
+  options: ["--keep-edges.in-geo-boundary"]   # the polygon of the area is appended as the value
+  polygon_simplify_m: 5
+  snapshots: [T_R1, N]
+  match_radius_m: 5
+  match_heading_deg: 30

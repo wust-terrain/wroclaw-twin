@@ -1,0 +1,195 @@
+{
+  "N_timestamp": "2026-10-26T00:48:46Z",
+  "area": "union of the 11 RING 1 zones (stopgap, not RING 2), closed 0.2 m, simplified 0.5 m",
+  "area_km2": 6.731,
+  "area_vertices": 108,
+  "commands": [
+    {
+      "argv": [
+        "osmium",
+        "fileinfo",
+        "-e",
+        "/home/dominik/data/osm/dolnoslaskie-internal.osh.pbf"
+      ],
+      "returncode": 0,
+      "seconds": 2.6
+    },
+    {
+      "argv": [
+        "osmium",
+        "--version"
+      ],
+      "returncode": 0,
+      "seconds": 0.0
+    },
+    {
+      "argv": [
+        "osmium",
+        "extract",
+        "--with-history",
+        "--strategy",
+        "complete_ways",
+        "-p",
+        "/home/dominik/data/osm/derived/area.geojson",
+        "-o",
+        "/home/dominik/data/osm/derived/area_history.osh.pbf",
+        "--overwrite",
+        "/home/dominik/data/osm/dolnoslaskie-internal.osh.pbf"
+      ],
+      "returncode": 0,
+      "seconds": 9.3
+    },
+    {
+      "argv": [
+        "osmium",
+        "time-filter",
+        "/home/dominik/data/osm/derived/area_history.osh.pbf",
+        "2024-03-25T00:00:00Z",
+        "-o",
+        "/home/dominik/data/osm/derived/snapshot_T_R2.osm.pbf",
+        "--overwrite"
+      ],
+      "returncode": 0,
+      "seconds": 0.6
+    },
+    {
+      "argv": [
+        "osmium",
+        "time-filter",
+        "/home/dominik/data/osm/derived/area_history.osh.pbf",
+        "2024-05-06T00:00:00Z",
+        "-o",
+        "/home/dominik/data/osm/derived/snapshot_T_R1.osm.pbf",
+        "--overwrite"
+      ],
+      "returncode": 0,
+      "seconds": 0.6
+    },
+    {
+      "argv": [
+        "osmium",
+        "time-filter",
+        "/home/dominik/data/osm/derived/area_history.osh.pbf",
+        "2025-01-01T00:00:00Z",
+        "-o",
+        "/home/dominik/data/osm/derived/snapshot_Y25.osm.pbf",
+        "--overwrite"
+      ],
+      "returncode": 0,
+      "seconds": 0.6
+    },
+    {
+      "argv": [
+        "osmium",
+        "time-filter",
+        "/home/dominik/data/osm/derived/area_history.osh.pbf",
+        "2026-10-26T00:48:46Z",
+        "-o",
+        "/home/dominik/data/osm/derived/snapshot_N.osm.pbf",
+        "--overwrite"
+      ],
+      "returncode": 0,
+      "seconds": 0.6
+    },
+    {
+      "argv": [
+        "netconvert",
+        "--osm-files",
+        "/home/dominik/data/osm/derived/snapshot_T_R1.osm",
+        "-o",
+        "/home/dominik/data/osm/derived/net_T_R1.net.xml",
+        "--keep-edges.in-geo-boundary",
+        "17.015949,51.118103,17.018320,51.119926,17.017558,51.119076,17.017309,51.118345,17.017369,51.117970,17.018172,51.117720,17.018048,51.118406,17.018143,51.118913,17.018613,51.119442,17.020765,51.121095,17.021710,51.122453,17.022462,51.122113,17.024656,51.120537,17.025135,51.119969,17.025384,51.119460,17.025914,51.117755,17.026699,51.117835,17.026535,51.118306,17.026783,51.118014,17.031880,51.119414,17.036226,51.119750,17.041691,51.119702,17.050568,51.121158,17.054745,51.119377,17.054064,51.114825,17.055177,51.110002,17.054290,51.108397,17.053469,51.109443,17.053280,51.109482,17.051850,51.109146,17.052325,51.108383,17.053023,51.108279,17.053044,51.107942,17.053363,51.107555,17.053318,51.107224,17.052555,51.106024,17.052604,51.105901,17.052906,51.105890,17.052800,51.105694,17.055892,51.104826,17.057567,51.098975,17.045927,51.093625,17.026602,51.096734,17.021515,51.098689,17.018019,51.100808,17.018540,51.103402,17.017157,51.105873,17.016137,51.111408,17.015740,51.114020,17.015949,51.118103"
+      ],
+      "returncode": 0,
+      "seconds": 5.4
+    },
+    {
+      "argv": [
+        "netconvert",
+        "--osm-files",
+        "/home/dominik/data/osm/derived/snapshot_N.osm",
+        "-o",
+        "/home/dominik/data/osm/derived/net_N.net.xml",
+        "--keep-edges.in-geo-boundary",
+        "17.015949,51.118103,17.018320,51.119926,17.017558,51.119076,17.017309,51.118345,17.017369,51.117970,17.018172,51.117720,17.018048,51.118406,17.018143,51.118913,17.018613,51.119442,17.020765,51.121095,17.021710,51.122453,17.022462,51.122113,17.024656,51.120537,17.025135,51.119969,17.025384,51.119460,17.025914,51.117755,17.026699,51.117835,17.026535,51.118306,17.026783,51.118014,17.031880,51.119414,17.036226,51.119750,17.041691,51.119702,17.050568,51.121158,17.054745,51.119377,17.054064,51.114825,17.055177,51.110002,17.054290,51.108397,17.053469,51.109443,17.053280,51.109482,17.051850,51.109146,17.052325,51.108383,17.053023,51.108279,17.053044,51.107942,17.053363,51.107555,17.053318,51.107224,17.052555,51.106024,17.052604,51.105901,17.052906,51.105890,17.052800,51.105694,17.055892,51.104826,17.057567,51.098975,17.045927,51.093625,17.026602,51.096734,17.021515,51.098689,17.018019,51.100808,17.018540,51.103402,17.017157,51.105873,17.016137,51.111408,17.015740,51.114020,17.015949,51.118103"
+      ],
+      "returncode": 0,
+      "seconds": 5.9
+    },
+    {
+      "argv": [
+        "netconvert",
+        "--version"
+      ],
+      "returncode": 0,
+      "seconds": 0.0
+    },
+    {
+      "argv": [
+        "netconvert",
+        "--version"
+      ],
+      "returncode": 0,
+      "seconds": 0.0
+    }
+  ],
+  "history_path": "/home/dominik/data/osm/dolnoslaskie-internal.osh.pbf",
+  "history_sha256": "3250e6ca5ef896a92c3b80f734602d369138cc99ae98fef2092b77fc30bd6630",
+  "history_size": 626838129,
+  "netconvert_options": [
+    "--keep-edges.in-geo-boundary",
+    "<area polygon, simplified, lon/lat>"
+  ],
+  "netconvert_version": "Eclipse SUMO netconvert 1.28.0",
+  "ohsome": {
+    "api_version": "1.10.4",
+    "data_until": "2026-07-27T09:00Z",
+    "url": "https://api.ohsome.org/v1"
+  },
+  "osmium_version": "osmium version 1.16.0",
+  "snapshot_stats": {
+    "N": {
+      "duplicate_pairs_collapsed": 13,
+      "nodes": 237586,
+      "restriction_relations_loaded": 417,
+      "segments_in_area": 60496,
+      "segments_outside_area_dropped": 3566,
+      "segments_with_missing_nodes": 0,
+      "ways": 17388
+    },
+    "T_R1": {
+      "duplicate_pairs_collapsed": 5,
+      "nodes": 224079,
+      "restriction_relations_loaded": 420,
+      "segments_in_area": 56642,
+      "segments_outside_area_dropped": 3738,
+      "segments_with_missing_nodes": 0,
+      "ways": 15894
+    },
+    "T_R2": {
+      "duplicate_pairs_collapsed": 5,
+      "nodes": 224275,
+      "restriction_relations_loaded": 415,
+      "segments_in_area": 56854,
+      "segments_outside_area_dropped": 3605,
+      "segments_with_missing_nodes": 0,
+      "ways": 15841
+    },
+    "Y25": {
+      "duplicate_pairs_collapsed": 12,
+      "nodes": 227139,
+      "restriction_relations_loaded": 420,
+      "segments_in_area": 57261,
+      "segments_outside_area_dropped": 3812,
+      "segments_with_missing_nodes": 0,
+      "ways": 16155
+    }
+  },
+  "snapshots": {
+    "N": "2026-10-26T00:48:46Z",
+    "T_R1": "2024-05-06T00:00:00Z",
+    "T_R2": "2024-03-25T00:00:00Z",
+    "Y25": "2025-01-01T00:00:00Z"
+  }
+}
